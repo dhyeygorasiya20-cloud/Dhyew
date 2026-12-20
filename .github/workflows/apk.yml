@@ -1,0 +1,53 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: unzip -q ./*.zip -d proj
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Set app name and logo
+        run: |
+          ROOT=$(dirname "$(find proj -name 'settings.gradle*' | head -1)")
+          echo "ROOT=$ROOT" >> $GITHUB_ENV
+          RES="$ROOT/app/src/main/res"
+          for f in $(grep -rl 'name="app_name"' "$RES"); do
+            sed -i 's|<string name="app_name">.*</string>|<string name="app_name">Dhyey Security</string>|' "$f"
+          done
+          sed -i 's|android:label="[^"]*"|android:label="Dhyey Security"|' "$ROOT/app/src/main/AndroidManifest.xml"
+          rm -f "$RES"/mipmap-anydpi*/ic_launcher*.xml
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            mkdir -p "$RES/mipmap-$d"
+            rm -f "$RES/mipmap-$d"/ic_launcher*
+            cp ic_launcher.png "$RES/mipmap-$d/ic_launcher.png"
+            cp ic_launcher_round.png "$RES/mipmap-$d/ic_launcher_round.png"
+          done
+
+      - name: Build debug APK
+        run: |
+          cd "$ROOT"
+          if [ -f gradlew ]; then chmod +x gradlew; ./gradlew assembleDebug --no-daemon; else gradle assembleDebug --no-daemon; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dhyey-Security-APK
+          path: proj/**/build/outputs/apk/debug/*.apk
